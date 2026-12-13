@@ -1,0 +1,71 @@
+name: Payment Service CI
+
+on:
+  push:
+    branches: [main, PMT-01]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build, run tests and enforce 80% line coverage
+        run: ./mvnw -B -ntp clean verify
+
+      - name: Upload JaCoCo and test reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: payment-service-reports
+          path: |
+            target/site/jacoco/
+            target/surefire-reports/
+          retention-days: 7
+
+      - name: Analyze with SonarQube Cloud and check Quality Gate
+        if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          : "${SONAR_TOKEN:?Configure SONAR_TOKEN in GitHub Actions secrets}"
+          test -s target/site/jacoco/jacoco.xml
+          ./mvnw -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.organization=nikitakostyukovich \
+            -Dsonar.projectKey=NikitaKostyukovich_FintechPlatform-PaymentService \
+            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml \
+            -Dsonar.qualitygate.wait=true
+
+  docker-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Validate Docker Compose
+        run: docker compose config --quiet
+
+      - name: Build Docker image
+        run: docker build -t payment-service:ci .
