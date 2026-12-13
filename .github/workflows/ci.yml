@@ -1,8 +1,6 @@
 name: Payment Service CI
 
 on:
-  push:
-    branches: [main, PMT-01]
   pull_request:
     branches: [main]
 
@@ -43,7 +41,7 @@ jobs:
           retention-days: 7
 
       - name: Analyze with SonarQube Cloud and check Quality Gate
-        if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
